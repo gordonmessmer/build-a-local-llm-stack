@@ -410,6 +410,8 @@ Both approaches work well on Fedora. The trade-offs:
 
 ### Other management tools
 
+- **Podman and Quadlet:** The engine projects publish their own container images (for example, `ghcr.io/ggml-org/llama.cpp:server-rocm` and `server-vulkan`). Running one with Podman, described as a Quadlet file so systemd manages it, gives you a background service with no extra tools to install, identical on Workstation and Atomic desktops. You choose and download models yourself. The companion tutorial uses this approach.
+
 - **llama-swap:** A small proxy that starts and stops `llama-server` (or other engines) based on which model a client asks for. Popular with people who use raw engines but want Ollama-style model switching.
 - **LocalAI:** An OpenAI-compatible server that supports many backends and model types (text, images, audio).
 - **Lemonade Server:** AMD's open-source local AI server. It publishes Fedora RPMs and can install ROCm, Vulkan, or CPU builds of llama.cpp.
@@ -604,12 +606,12 @@ Expect slow processing of long inputs. Keep agent tasks small.
 | Layer | Choice |
 |---|---|
 | Hardware | ROCm |
-| Engine + manager | llama.cpp via RamaLama (ROCm image) |
+| Engine + manager | llama.cpp in its official ROCm container, run as a Podman Quadlet service (or via RamaLama) |
 | Model | Qwen3.6-27B (Q4_K_M, ~17 GB), or Gemma 4 26B-A4B for speed |
 | Context | 64K or more (Qwen3.6-27B: ~2 GiB of KV cache at 64K with `q8_0`) |
 | Client | Goose |
 
-This is the stack the companion tutorial will follow.
+This is the stack the [companion tutorial](local-llm-stack-tutorial.md) follows, with Goose installed in a Toolbx container.
 
 ### Ryzen AI Max / Strix Halo with 64–128 GB unified memory
 
@@ -631,6 +633,8 @@ Large MoE models are the sweet spot here: lots of memory, moderate bandwidth.
 | Engine + manager | vLLM (official ROCm or CUDA container, or RamaLama with `--runtime=vllm`) |
 | Model | An FP8 or BF16 release from the model vendor |
 | Client | Open WebUI for people; any OpenAI-compatible client for agents |
+
+For a small team sharing one GPU, llama.cpp with several parallel slots is often the more practical engine; see the [team server guide](local-llm-team-server.md).
 
 ### NVIDIA GPU
 
