@@ -5,7 +5,7 @@ This tutorial builds a complete local LLM stack on Fedora using only containers.
 By the end, you will have:
 
 - **llama.cpp** (`llama-server`) running in a ROCm container as a background service that starts when you log in
-- **Qwen3.6-27B**, an open-weight model with strong coding and tool-calling ability, running entirely on your GPU
+- **Qwen3.8-27B**, an open-weight model with strong coding and tool-calling ability, running entirely on your GPU
 - **Goose**, a terminal coding agent, installed in a Toolbx container and connected to your local model
 
 If you haven't already, read the companion [decision guide](local-llm-stack-decision-guide.md). It explains the terms used here (quantization, KV cache, context window, and so on) and the alternatives at each layer of the stack.
@@ -23,7 +23,7 @@ If you haven't already, read the companion [decision guide](local-llm-stack-deci
 | Hardware | AMD Radeon GPU with 24–32 GB of VRAM, using ROCm | Enough memory to hold a 27B model and a long context entirely on the GPU |
 | Inference engine | llama.cpp (`llama-server`) | Best fit for a single user; supports KV cache quantization and GGUF models |
 | Management | Podman Quadlet (a systemd user service) | Works identically on Workstation and Atomic desktops; no extra tools to install |
-| Model | Qwen3.6-27B, Q4_K_M quantization (~17 GB) | Strong coding and agentic results for its size; memory-efficient context; Apache 2.0 license |
+| Model | Qwen3.8-27B, Q4_K_M quantization (~17 GB) | Strong coding and agentic results for its size; memory-efficient context; Apache 2.0 license |
 | Client | Goose, in a Toolbx container | Terminal agent with tool use and MCP extensions; packaged in Fedora |
 
 ```
@@ -32,7 +32,7 @@ If you haven't already, read the companion [decision guide](local-llm-stack-deci
 │  ┌── Toolbx container ──┐        ┌── Podman container ────────┐  │
 │  │  goose               │  HTTP  │  llama-server (ROCm)       │  │
 │  │  (your projects in   ├───────►│  localhost:8080            │  │
-│  │   your home dir)     │        │  Qwen3.6-27B on the GPU    │  │
+│  │   your home dir)     │        │  Qwen3.8-27B on the GPU    │  │
 │  └──────────────────────┘        └──────────┬─────────────────┘  │
 │                                             │ /dev/kfd, /dev/dri │
 │                                       ┌─────┴─────┐              │
@@ -126,7 +126,7 @@ Available devices:
 
 If no ROCm device appears, see [Troubleshooting](#troubleshooting) before continuing.
 
-> **Image tags.** `server-rocm` always points to the newest build. llama.cpp also publishes pinned tags such as `server-rocm-b13209`. If you want to control exactly when the engine changes, use a pinned tag. Note that the upstream project builds its GPU images automatically but does not test them on GPUs, so a pinned tag that works for you is valuable.
+> **Image tags.** `server-rocm` always points to the newest build. llama.cpp also publishes pinned tags: stable releases such as `server-rocm-v1.1.1`, and numbered prerelease builds such as `server-rocm-b13209`. If you want to control exactly when the engine changes, use a stable release tag. Note that the upstream project builds its GPU images automatically but does not test them on GPUs, so a pinned tag that works for you is valuable.
 
 ---
 
@@ -144,7 +144,7 @@ Create `~/.config/containers/systemd/llama-server.container`:
 
 ```ini
 [Unit]
-Description=llama.cpp server (ROCm) with Qwen3.6-27B
+Description=llama.cpp server (ROCm) with Qwen3.8-27B
 
 [Container]
 Image=ghcr.io/ggml-org/llama.cpp:server-rocm
@@ -169,13 +169,13 @@ Environment=LLAMA_CACHE=/models
 
 # Model and settings
 # VERIFY: Quadlet accepts backslash line continuations in Exec=
-Exec=-hf unsloth/Qwen3.6-27B-GGUF:Q4_K_M \
+Exec=-hf unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M \
      --no-mmproj \
-     --alias qwen3.6-27b \
+     --alias qwen3.8-27b \
      --ctx-size 65536 \
      --n-gpu-layers all \
      --flash-attn on \
-     --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0.0
+     --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
 
 [Service]
 # Allow time for the image to be pulled if it is not already present
@@ -190,19 +190,19 @@ What the settings mean:
 
 | Setting | Meaning |
 |---|---|
-| `-hf unsloth/Qwen3.6-27B-GGUF:Q4_K_M` | Download the Q4_K_M quantization from this Hugging Face repository on first start. Qwen doesn't publish its own GGUF files for this model; unsloth's conversion is widely used. Other conversions, such as `bartowski/Qwen_Qwen3.6-27B-GGUF` and `ggml-org/Qwen3.6-27B-GGUF`, work too. |
+| `-hf unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M` | Download the Q4_K_M quantization from this Hugging Face repository on first start. Qwen doesn't publish its own GGUF files for this model; unsloth's conversion is widely used. Its `UD-Q4_K_M` file is unsloth's "dynamic" variant of Q4_K_M, which keeps the most sensitive layers at higher precision. Other conversions, such as `ggml-org/Qwen3.8-27B-GGUF`, work too (its plain Q4_K_M is about 19 GB, which leaves less room for context on a 24 GB GPU). |
 | `--no-mmproj` | Skip the vision component (~0.9 GB). Remove this option if you want to send images to the model. |
-| `--alias qwen3.6-27b` | The model name clients use to refer to this model. |
+| `--alias qwen3.8-27b` | The model name clients use to refer to this model. |
 | `--ctx-size 65536` | Allocate a 64K-token context window. See the table below. |
 | `--n-gpu-layers all` | Put the whole model on the GPU. |
 | `--flash-attn on` | Use flash attention (faster, less memory; required for a quantized V cache). |
-| `--temp 0.6 --top-p 0.95 --top-k 20 --min-p 0.0` | Sampling settings that Qwen recommends for coding with thinking mode. |
+| `--temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0` | Sampling settings that Qwen recommends for this model in thinking mode. |
 | `PublishPort=127.0.0.1:8080:8080` | Only programs on this computer can reach the server. |
 | `Volume=llm-models:/models` | Store downloaded models in a Podman volume named `llm-models`, which Podman creates the first time the service starts. Models in the volume survive container updates, so they're only downloaded once. |
 
 ### Choosing the context size
 
-The context window is the most important setting to fit to your GPU. Qwen3.6-27B needs about 64 KiB of KV cache per token at f16, half that at `q8_0`. The model itself takes about 17 GB, and llama.cpp needs another 1–2 GB of working memory. If your desktop also runs on this GPU, leave about 1 GB for it.
+The context window is the most important setting to fit to your GPU. Qwen3.8-27B needs about 64 KiB of KV cache per token at f16, half that at `q8_0`. The model itself takes about 17 GB, and llama.cpp needs another 1–2 GB of working memory. If your desktop also runs on this GPU, leave about 1 GB for it.
 
 | Your VRAM | Suggested settings | KV cache size | Total (approx.) |
 |---|---|---|---|
@@ -214,7 +214,6 @@ The context window is the most important setting to fit to your GPU. Qwen3.6-27B
 Qwen recommends a context of at least 128K tokens to get the most out of the model's thinking mode, but 64K is plenty for most agent tasks. If you have a 16 GB GPU, replace the model with `unsloth/Qwen3.6-35B-A3B-GGUF` and offload some experts to the CPU (`--n-cpu-moe 10`, adjusting the number until it fits), or use a smaller model such as Gemma 4 12B.
 
 <!-- VERIFY: Actual VRAM use at each setting with `--no-mmproj`; whether q8_0 KV is slower than f16 on RDNA4 in current builds (an issue about this was fixed in September 2026). -->
-<!-- VERIFY: unsloth/Qwen3.6-35B-A3B-GGUF exists. -->
 
 ---
 
@@ -243,7 +242,7 @@ main: server is listening on http://0.0.0.0:8080 - starting the main loop
 
 The address `0.0.0.0` is inside the container; the `PublishPort` setting limits it to `127.0.0.1` on your host.
 
-<!-- VERIFY: Exact log lines for a ROCm load of Qwen3.6-27B. -->
+<!-- VERIFY: Exact log lines for a ROCm load of Qwen3.8-27B. -->
 
 The `[Install]` section in the service file makes the service start automatically when you log in. Quadlet services are enabled by their `[Install]` section, so you don't need `systemctl enable`. If you want the server running even when you aren't logged in (for example, on a headless machine), enable *lingering* for your user:
 
@@ -267,7 +266,7 @@ List the available models:
 curl http://localhost:8080/v1/models
 ```
 
-The response should include `"id":"qwen3.6-27b"`.
+The response should include `"id":"qwen3.8-27b"`.
 
 Ask a question through the OpenAI-compatible API:
 
@@ -275,12 +274,12 @@ Ask a question through the OpenAI-compatible API:
 curl http://localhost:8080/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "qwen3.6-27b",
+    "model": "qwen3.8-27b",
     "messages": [{"role": "user", "content": "What is 17 times 6? Answer with just the number."}]
   }'
 ```
 
-The reply is JSON. Look for `"content":"102"`. Because Qwen3.6 thinks before answering, the response also contains a `reasoning_content` field with the model's reasoning.
+The reply is JSON. Look for `"content":"102"`. Because Qwen3.8 thinks before answering, the response also contains a `reasoning_content` field with the model's reasoning.
 
 You can also open **http://localhost:8080** in a web browser. llama-server includes a simple chat interface, which is handy for quick tests.
 
@@ -294,7 +293,7 @@ cat /sys/class/drm/card*/device/mem_info_vram_used
 
 This prints the bytes of VRAM in use for each GPU. With the model loaded, it should be around 20–22 billion on a 24 GB card.
 
-<!-- VERIFY: Layer count for Qwen3.6-27B (64 transformer layers + output = 65?). -->
+<!-- VERIFY: Layer count for Qwen3.8-27B (64 transformer layers + output = 65?). -->
 
 ---
 
@@ -334,7 +333,7 @@ Add these lines:
 export GOOSE_PROVIDER=openai
 export OPENAI_HOST=http://localhost:8080
 export OPENAI_API_KEY=local        # placeholder; llama-server doesn't check it
-export GOOSE_MODEL=qwen3.6-27b
+export GOOSE_MODEL=qwen3.8-27b
 export GOOSE_CONTEXT_LIMIT=65536   # match --ctx-size in llama-server.container
 export GOOSE_MODE=approve          # ask before every action
 ```
@@ -388,8 +387,8 @@ python3 -m unittest -v
 
 ### What to expect
 
-- **Thinking takes time.** Qwen3.6 reasons before every answer and every tool call. On an RX 7900 XTX, expect generation speeds of roughly 30–40 tokens per second, plus a few seconds of prompt processing at the start of each turn.
-- **Long sessions slow down.** Each turn sends the whole conversation back to the model. llama-server reuses work from earlier turns where it can, but with hybrid models such as Qwen3.6 it sometimes has to reprocess the full prompt.
+- **Thinking takes time.** Qwen3.8 reasons before every answer and every tool call. On an RX 7900 XTX, expect generation speeds of roughly 30–40 tokens per second, plus a few seconds of prompt processing at the start of each turn.
+- **Long sessions slow down.** Each turn sends the whole conversation back to the model. llama-server reuses work from earlier turns where it can, but with hybrid models such as Qwen3.8 it sometimes has to reprocess the full prompt.
 - **Small steps work best.** Local models are capable but less reliable than the largest cloud models. Break big tasks into smaller ones and check the results.
 
 <!-- VERIFY: Measured tokens/s on RX 7900 XTX and R9700. -->
@@ -410,9 +409,9 @@ systemctl --user restart llama-server
 Thinking improves accuracy on hard problems but makes every response slower. To turn it off for all requests, add `--reasoning off` to `Exec=` and switch to Qwen's recommended settings for non-thinking mode:
 
 ```ini
-Exec=-hf unsloth/Qwen3.6-27B-GGUF:Q4_K_M \
+Exec=-hf unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M \
      --no-mmproj \
-     --alias qwen3.6-27b \
+     --alias qwen3.8-27b \
      --ctx-size 65536 \
      --n-gpu-layers all \
      --flash-attn on \
@@ -420,7 +419,7 @@ Exec=-hf unsloth/Qwen3.6-27B-GGUF:Q4_K_M \
      --temp 0.7 --top-p 0.8 --top-k 20 --min-p 0.0 --presence-penalty 1.5
 ```
 
-As a middle ground, `--reasoning-budget 2048` limits how many tokens the model may spend thinking. Qwen3.6 doesn't support the `/think` and `/no_think` prompt commands used by earlier Qwen models.
+As a middle ground, `--reasoning-budget 2048` limits how many tokens the model may spend thinking. Qwen3.8 doesn't support the `/think` and `/no_think` prompt commands used by earlier Qwen models.
 
 ### Try a different model
 
@@ -502,7 +501,7 @@ Try the Vulkan image. If Vulkan output is correct, the problem is in the ROCm pa
 Make sure you're inside the toolbox and the server is healthy: `curl http://localhost:8080/health`. Check that the environment variables are set: `env | grep -E 'GOOSE|OPENAI'`. If they're missing, run `source ~/.bashrc.d/goose-local.sh`.
 
 **Goose shows tool calls as text instead of running them.**
-Occasionally, Qwen3.6 writes a tool call without the markers llama-server needs to recognize it, so it appears in the reply instead. This is a known llama.cpp issue. Try again, or update to a newer image.
+Occasionally, a Qwen model writes a tool call without the markers llama-server needs to recognize it, so it appears in the reply instead. This is a known llama.cpp issue. Try again, or update to a newer image.
 
 **Responses are very slow.**
 Check that the whole model is on the GPU (the `offloaded ... layers to GPU` line in the log). If only some layers are offloaded, the model plus context doesn't fit; reduce the context size. Also consider turning thinking off for routine tasks.
@@ -549,8 +548,8 @@ The Fedora AI/ML SIG wants to hear how this works on your hardware. Post your re
 - llama.cpp container images: https://github.com/ggml-org/llama.cpp/blob/master/docs/docker.md
 - llama-server options: https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md
 - Podman Quadlet documentation: https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html
-- Qwen3.6-27B model card: https://huggingface.co/Qwen/Qwen3.6-27B
-- unsloth Qwen3.6-27B GGUF files: https://huggingface.co/unsloth/Qwen3.6-27B-GGUF
+- Qwen3.8-27B model card: https://huggingface.co/Qwen/Qwen3.8-27B
+- unsloth Qwen3.8-27B GGUF files: https://huggingface.co/unsloth/Qwen3.8-27B-GGUF
 - Toolbx: https://containertoolbx.org/
 - Goose documentation: https://goose-docs.ai/
 - Goose OpenAI-compatible providers: https://goose-docs.ai/docs/getting-started/providers/

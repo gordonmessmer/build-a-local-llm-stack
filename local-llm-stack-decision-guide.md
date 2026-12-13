@@ -151,13 +151,13 @@ Traditional transformer models store keys and values for every token in every la
 | Model | Attention design | KV cache per token (f16) | 32K context | 128K context |
 |---|---|---|---|---|
 | Granite 4.2 30B | Full attention on all 64 layers (GQA) | ~256 KiB | ~8 GiB | ~32 GiB |
-| Qwen3.6-27B | Full attention on 16 of 64 layers; linear attention on the rest | ~64 KiB | ~2 GiB | ~8 GiB |
+| Qwen3.8-27B | Full attention on 16 of 64 layers; linear attention on the rest | ~64 KiB | ~2 GiB | ~8 GiB |
 | Qwen3.6-35B-A3B | Full attention on 10 of 40 layers; linear attention on the rest | ~20 KiB | ~0.6 GiB | ~2.5 GiB |
 | Gemma 4 26B-A4B | Most layers use a 1,024-token sliding window | ~10 KiB + ~200 MiB fixed | ~0.5 GiB | ~1.5 GiB |
 
 These figures are calculated from each model's published configuration. Actual usage depends on how well the engine supports each architecture's memory-saving tricks. KV cache quantization at `q8_0` roughly halves all of them.
 
-**What this means for you:** "model size" alone does not tell you whether a model fits. Granite 4.2 30B and Qwen3.6-27B are almost the same size on disk, but Granite needs four times as much memory for the same context. A model that is slightly larger on disk may fit a far longer context than a smaller one with a traditional design.
+**What this means for you:** "model size" alone does not tell you whether a model fits. Granite 4.2 30B and Qwen3.8-27B are almost the same size on disk, but Granite needs four times as much memory for the same context. A model that is slightly larger on disk may fit a far longer context than a smaller one with a traditional design.
 
 ### Generation speed is mostly about memory bandwidth
 
@@ -425,7 +425,7 @@ Both approaches work well on Fedora. The trade-offs:
 Model names pack in a lot of information. For example:
 
 ```
-qwen3.6:27b-q4_K_M          gemma4:26b-a4b-it-q4_K_M       Qwen3.6-27B-Q4_K_M.gguf
+qwen3.8:27b-q4_K_M          gemma4:26b-a4b-it-q4_K_M       Qwen3.8-27B-Q4_K_M.gguf
 └─┬──┘  └┬┘ └──┬─┘          └─┬──┘ └┬┘ └┬┘ └┬┘ └──┬─┘
 family  size quant          family total active  quant
                                    params params
@@ -448,30 +448,30 @@ Other common suffixes: *Instruct* or *it* (tuned to follow instructions; the ver
 
 The models below are well suited to a workstation with a 24–32 GB GPU, or a unified-memory system with 64–128 GB. They were chosen to illustrate different trade-offs, not as endorsements. Many other good models exist (see [Other models worth researching](#other-models-worth-researching)).
 
-| | **Qwen3.6-27B** | **Gemma 4 26B-A4B** | **Granite 4.2 30B** |
+| | **Qwen3.8-27B** | **Gemma 4 26B-A4B** | **Granite 4.2 30B** |
 |---|---|---|---|
 | **Vendor** | Alibaba (Qwen team) | Google | IBM |
-| **Released** | April 2026 | April 2026 | August 2026 |
+| **Released** | August 2026 | April 2026 | August 2026 |
 | **Architecture** | Dense, hybrid linear and full attention | MoE: ~26B total, ~4B active | Dense, full attention on every layer |
-| **Size (4-bit)** | ~17 GB (Q4_K_M) | ~18 GB (Q4_K_M) | ~18 GB (Q4_K_M) |
+| **Size (4-bit)** | ~17–19 GB (Q4_K_M, depending on the conversion) | ~18 GB (Q4_K_M) | ~18 GB (Q4_K_M) |
 | **Native context** | 262K tokens | 256K tokens | 128K tokens (extendable to 512K) |
 | **KV cache per token (f16)** | ~64 KiB | ~10 KiB (plus fixed ~200 MiB) | ~256 KiB |
 | **Inputs** | Text, images | Text, images | Text only |
 | **Thinking** | Yes (on by default; can be disabled) | Yes | Yes (full, low effort, or off) |
 | **Tool calling** | Yes | Yes | Yes |
 | **License** | Apache 2.0 | Apache 2.0 | Apache 2.0 |
-| **Ollama tag** | `qwen3.6:27b` | `gemma4:26b` | `granite4.2:30b` |
+| **Ollama tag** | `qwen3.8:27b` | `gemma4:26b` | `granite4.2:30b` |
 | **Best fit** | 24–32 GB GPU | 24 GB GPU; or 16 GB GPU with MoE offload; or unified memory | 32 GB GPU (about 64K tokens of context with a `q8_0` cache); a 24 GB GPU only with a short context |
-| **Strengths** | Strong coding and agentic results for its size (vendor-reported SWE-bench Verified: 77.2) | Fast: few active parameters and very small KV cache; long contexts are cheap | Transparency: IBM publishes a full list of its training datasets. Built for enterprise use; tested in 12 languages; trained specifically for multi-step tool use |
-| **Trade-offs** | Dense, so it needs a fast GPU for good speed; verbose thinking uses tokens | Less strong at multi-step coding agents than the best dense models of similar size | Lower coding-agent scores than Qwen3.6-27B (vendor-reported SWE-bench Verified: 57); traditional attention needs about four times as much memory per token of context; text only |
+| **Strengths** | Strong coding and agentic results for its size (vendor-reported SWE-bench Pro: 61.7, up from 53.5 for its predecessor, Qwen3.6-27B) | Fast: few active parameters and very small KV cache; long contexts are cheap | Transparency: IBM publishes a full list of its training datasets. Built for enterprise use; tested in 12 languages; trained specifically for multi-step tool use |
+| **Trade-offs** | Dense, so it needs a fast GPU for good speed; verbose thinking uses tokens | Less strong at multi-step coding agents than the best dense models of similar size | Lower coding-agent scores than Qwen3.8-27B (vendor-reported SWE-bench Verified: 57); traditional attention needs about four times as much memory per token of context; text only |
 
-**Why these three?** Qwen3.6-27B is a strong all-rounder for coding agents. Gemma 4 26B-A4B shows what a Mixture-of-Experts model with a memory-efficient design offers: speed and cheap long contexts. Granite 4.2 30B represents a different kind of priority: if your organization needs to know what a model was trained on, or prefers a vendor with an enterprise focus, that can outweigh benchmark scores.
+**Why these three?** Qwen3.8-27B is a strong all-rounder for coding agents. Gemma 4 26B-A4B shows what a Mixture-of-Experts model with a memory-efficient design offers: speed and cheap long contexts. Granite 4.2 30B represents a different kind of priority: if your organization needs to know what a model was trained on, or prefers a vendor with an enterprise focus, that can outweigh benchmark scores.
 
 **For 64–128 GB of unified memory** (such as Ryzen AI Max systems), MoE models are the best fit, because these systems have lots of memory but less bandwidth than a discrete GPU. Qwen3.6-35B-A3B is a good example: about 20.5 GB at 4-bit, or about 37 GB at 8-bit, with very little memory needed per token of context. Larger MoE models, such as Qwen3.5-122B-A10B or gpt-oss-120b, also fit on 128 GB systems.
 
 **Smaller and larger siblings:**
 
-- **Qwen:** Qwen3.8-27B (August 2026, ~18 GB) is a newer model of the same size as Qwen3.6-27B. Qwen3.6-35B-A3B (~20.5 GB) is a faster MoE alternative. Qwen4-35B-A3B was released in early December 2026, with a 1M-token context. It is ~37 GB at Q4 because it includes large extra embedding layers, so it needs more memory than its name suggests. Qwen3.5-122B-A10B (~81 GB) suits 128 GB unified-memory systems.
+- **Qwen:** Qwen3.6-27B (April 2026, ~17 GB) is the previous model of the same size and design, and is still widely used. Qwen3.6-35B-A3B (~20.5 GB) is a faster MoE alternative. Qwen4-35B-A3B was released in early December 2026, with a 1M-token context. It is ~33 GB at Q4_K_M because it includes large extra embedding layers, so it needs more memory than its name suggests. Qwen3.5-122B-A10B (~81 GB) suits 128 GB unified-memory systems.
 - **Gemma:** Gemma 4 31B (dense, ~20 GB) trades speed for quality; Gemma 4 12B (~8 GB) suits 12–16 GB GPUs.
 - **Granite:** Granite 4.2 8B (~5.3 GB) suits small GPUs and CPUs. The older Granite 4.0 H Small (32B MoE, ~9B active, ~19 GB; October 2025) uses a hybrid Mamba design that needs very little memory per token of context.
 
@@ -611,8 +611,8 @@ Expect slow processing of long inputs. Keep agent tasks small.
 |---|---|
 | Hardware | ROCm |
 | Engine + manager | llama.cpp in its official ROCm container, run as a Podman Quadlet service (or via RamaLama) |
-| Model | Qwen3.6-27B (Q4_K_M, ~17 GB), or Gemma 4 26B-A4B for speed |
-| Context | 64K or more (Qwen3.6-27B: ~2 GiB of KV cache at 64K with `q8_0`) |
+| Model | Qwen3.8-27B (Q4_K_M, ~17 GB), or Gemma 4 26B-A4B for speed |
+| Context | 64K or more (Qwen3.8-27B: ~2 GiB of KV cache at 64K with `q8_0`) |
 | Client | Goose |
 
 This is the stack the [companion tutorial](local-llm-stack-tutorial.md) follows, with Goose installed in a Toolbx container.

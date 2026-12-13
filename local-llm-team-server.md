@@ -146,12 +146,12 @@ Both should exist with `crw-rw-rw-` permissions (Fedora's default). The containe
 The ROCm image is large (about 8 GB), so download all images before creating the services. That way the first start doesn't time out:
 
 ```
-sudo podman pull ghcr.io/ggml-org/llama.cpp:server-rocm-b13209
+sudo podman pull ghcr.io/ggml-org/llama.cpp:server-rocm-v1.1.1
 sudo podman pull ghcr.io/open-webui/open-webui:v0.14.0
 sudo podman pull docker.io/library/caddy:2.11.9
 ```
 
-This guide uses **pinned version tags** (`b13209`, `v0.14.0`, `2.11.9`) rather than `latest`. On a shared server, you want to choose when components change, test updates, and be able to roll back. See [Updating](#updating) for how to move to newer versions. Check each project for its current version before you start.
+This guide uses **pinned version tags** (`v1.1.1`, `v0.14.0`, `2.11.9`) rather than `latest`. On a shared server, you want to choose when components change, test updates, and be able to roll back. See [Updating](#updating) for how to move to newer versions. Check each project for its current version before you start.
 
 ### Check that ROCm sees the GPU
 
@@ -159,7 +159,7 @@ This guide uses **pinned version tags** (`b13209`, `v0.14.0`, `2.11.9`) rather t
 sudo podman run --rm \
   --device /dev/kfd --device /dev/dri \
   --security-opt label=disable --userns=auto \
-  ghcr.io/ggml-org/llama.cpp:server-rocm-b13209 --list-devices
+  ghcr.io/ggml-org/llama.cpp:server-rocm-v1.1.1 --list-devices
 ```
 
 You should see your GPU listed. If not, see the troubleshooting section of the [single-user tutorial](local-llm-stack-tutorial.md#troubleshooting).
@@ -246,7 +246,7 @@ Create `/etc/containers/systemd/llama.container`:
 Description=llama.cpp inference server (ROCm)
 
 [Container]
-Image=ghcr.io/ggml-org/llama.cpp:server-rocm-b13209
+Image=ghcr.io/ggml-org/llama.cpp:server-rocm-v1.1.1
 ContainerName=llama
 Network=llm.network
 UserNS=auto
@@ -554,7 +554,7 @@ The estimates in [section 2](#2-sizing-how-many-people-can-share-one-gpu) are a 
 
 ### Synthetic benchmark
 
-llama.cpp's `llama-batched-bench` measures throughput with several simultaneous requests and different prompt lengths. Stop the service first so the benchmark has the whole GPU:
+llama.cpp's `llama-batched-bench` measures throughput with several simultaneous requests and different prompt lengths. It isn't included in the server image, so this uses the larger `full-rocm` image, which contains all of llama.cpp's tools. Stop the service first so the benchmark has the whole GPU:
 
 ```
 sudo systemctl stop llama
@@ -563,7 +563,7 @@ sudo podman run --rm \
   --security-opt label=disable --userns=auto \
   -v llm-models:/models -e LLAMA_CACHE=/models \
   --entrypoint /app/llama-batched-bench \
-  ghcr.io/ggml-org/llama.cpp:server-rocm-b13209 \
+  ghcr.io/ggml-org/llama.cpp:full-rocm-v1.1.1 \
   -hf ggml-org/Qwen3.6-35B-A3B-GGUF:Q4_K_M --no-mmproj \
   -c 262144 -fa on \
   -npp 4096,16384,32768 -ntg 256 -npl 1,2,4,6
@@ -575,7 +575,6 @@ This prints prompt processing speed (`S_PP`) and generation speed (`S_TG`) for 1
 - **Generation speed per user** at your planned number of slots. Above ~10 tokens per second feels fine for chat; agents benefit from more.
 - **How long a 32K-token prompt takes to process.** That's how long an agent user waits at the start of a step when nothing is cached.
 
-<!-- VERIFY: llama-batched-bench is included in the server-rocm image, and its options. If not, use the full-rocm image. -->
 
 ### Watch real use
 
@@ -621,7 +620,7 @@ Restarting interrupts requests in progress and briefly unloads the model, so do 
 Because the images use pinned tags, nothing changes until you decide. To update a component:
 
 1. Check the project's release notes.
-2. Pull the new image, for example `sudo podman pull ghcr.io/ggml-org/llama.cpp:server-rocm-b13500`.
+2. Pull the new image, for example `sudo podman pull ghcr.io/ggml-org/llama.cpp:server-rocm-v1.2.0`. For llama.cpp, prefer stable releases (numbered like `v1.2.0`) over the `b`-numbered prerelease builds between them.
 3. Edit the `Image=` line in the `.container` file.
 4. Run `sudo systemctl daemon-reload` and `sudo systemctl restart llama`.
 5. Test. To roll back, restore the old tag and restart.
