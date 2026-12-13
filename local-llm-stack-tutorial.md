@@ -10,7 +10,7 @@ By the end, you will have:
 
 If you haven't already, read the companion [decision guide](local-llm-stack-decision-guide.md). It explains the terms used here (quantization, KV cache, context window, and so on) and the alternatives at each layer of the stack.
 
-> **Thank you, AMD.** Partners at AMD are generously supporting testing and development of ROCm and AI tools in Fedora, including donations of hardware to Fedora contributors.
+> **Thank you, AMD.** Partners at AMD are generously supporting testing and development of ROCm and AI tools in Fedora, including donations of hardware to the Fedora Project.
 
 <!-- DRAFT: Not yet tested. Items marked VERIFY need confirmation on real hardware. -->
 
@@ -140,17 +140,6 @@ Create the directory:
 mkdir -p ~/.config/containers/systemd
 ```
 
-### A volume for models
-
-Create a volume to store downloaded models. Keeping models in a named volume means they survive container updates and are easy to find and remove. Create `~/.config/containers/systemd/models.volume` with this content:
-
-```ini
-[Volume]
-VolumeName=llm-models
-```
-
-### The service
-
 Create `~/.config/containers/systemd/llama-server.container`:
 
 ```ini
@@ -174,8 +163,8 @@ NoNewPrivileges=true
 # Only reachable from this computer
 PublishPort=127.0.0.1:8080:8080
 
-# Store downloaded models in the volume
-Volume=models.volume:/models
+# Store downloaded models in a volume
+Volume=llm-models:/models
 Environment=LLAMA_CACHE=/models
 
 # Model and settings
@@ -209,6 +198,7 @@ What the settings mean:
 | `--flash-attn on` | Use flash attention (faster, less memory; required for a quantized V cache). |
 | `--temp 0.6 --top-p 0.95 --top-k 20 --min-p 0.0` | Sampling settings that Qwen recommends for coding with thinking mode. |
 | `PublishPort=127.0.0.1:8080:8080` | Only programs on this computer can reach the server. |
+| `Volume=llm-models:/models` | Store downloaded models in a Podman volume named `llm-models`, which Podman creates the first time the service starts. Models in the volume survive container updates, so they're only downloaded once. |
 
 ### Choosing the context size
 
@@ -230,7 +220,7 @@ Qwen recommends a context of at least 128K tokens to get the most out of the mod
 
 ## Step 4: Start the service and download the model
 
-Tell systemd about the new files, then start the service:
+Tell systemd about the new file, then start the service:
 
 ```
 systemctl --user daemon-reload
@@ -534,7 +524,7 @@ To remove the whole stack:
 ```
 # Stop the service and remove the Quadlet files
 systemctl --user stop llama-server
-rm ~/.config/containers/systemd/llama-server.container ~/.config/containers/systemd/models.volume
+rm ~/.config/containers/systemd/llama-server.container
 systemctl --user daemon-reload
 
 # Remove the downloaded models and the engine image

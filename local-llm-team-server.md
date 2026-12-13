@@ -12,7 +12,7 @@ It builds on two companion documents:
 - The [decision guide](local-llm-stack-decision-guide.md) explains the terms and alternatives used here.
 - The [single-user tutorial](local-llm-stack-tutorial.md) uses the same building blocks (the llama.cpp ROCm container and Podman Quadlet) on one workstation. If you haven't run a local model before, start there.
 
-> **Thank you, AMD.** Partners at AMD are generously supporting testing and development of ROCm and AI tools in Fedora, including donations of hardware to Fedora contributors.
+> **Thank you, AMD.** Partners at AMD are generously supporting testing and development of ROCm and AI tools in Fedora, including donations of hardware to the Fedora Project.
 
 <!-- DRAFT: Not yet tested. Items marked VERIFY need confirmation on real hardware. -->
 
@@ -23,7 +23,7 @@ It builds on two companion documents:
 1. [Architecture](#1-architecture)
 2. [Sizing: how many people can share one GPU?](#2-sizing-how-many-people-can-share-one-gpu)
 3. [Prepare the server](#3-prepare-the-server)
-4. [Create the network, volumes, and secrets](#4-create-the-network-volumes-and-secrets)
+4. [Create the network and secrets](#4-create-the-network-and-secrets)
 5. [The inference service](#5-the-inference-service)
 6. [The chat service: Open WebUI](#6-the-chat-service-open-webui)
 7. [The HTTPS front end: Caddy](#7-the-https-front-end-caddy)
@@ -175,7 +175,7 @@ sudo firewall-cmd --reload
 
 ---
 
-## 4. Create the network, volumes, and secrets
+## 4. Create the network and secrets
 
 Rootful Quadlet files live in `/etc/containers/systemd/`.
 
@@ -190,33 +190,9 @@ NetworkName=llm
 
 Containers on this network can reach each other by container name (for example, `http://llama:8080`). Only Caddy publishes ports on the host.
 
-### Volumes
+### Where data is stored
 
-Create these four files in `/etc/containers/systemd/`:
-
-`llm-models.volume`:
-```ini
-[Volume]
-VolumeName=llm-models
-```
-
-`open-webui-data.volume`:
-```ini
-[Volume]
-VolumeName=open-webui-data
-```
-
-`caddy-data.volume`:
-```ini
-[Volume]
-VolumeName=caddy-data
-```
-
-`caddy-config.volume`:
-```ini
-[Volume]
-VolumeName=caddy-config
-```
+The services store their data in four named Podman volumes. You don't need to create them: Podman creates each one the first time a container that uses it starts.
 
 | Volume | Contains | Back up? |
 |---|---|---|
@@ -286,7 +262,7 @@ DropCapability=all
 NoNewPrivileges=true
 
 # Models and API keys
-Volume=llm-models.volume:/models
+Volume=llm-models:/models
 Environment=LLAMA_CACHE=/models
 Secret=llm-api-keys,type=mount,target=/run/secrets/llm-api-keys
 
@@ -362,7 +338,7 @@ Network=llm.network
 UserNS=auto
 NoNewPrivileges=true
 
-Volume=open-webui-data.volume:/app/backend/data
+Volume=open-webui-data:/app/backend/data
 
 # Connect to llama-server
 Environment=OPENAI_API_BASE_URL=http://llama:8080/v1
@@ -467,8 +443,8 @@ PublishPort=443:443
 PublishPort=443:443/udp
 
 Volume=/etc/llm/caddy/Caddyfile:/etc/caddy/Caddyfile:ro,Z
-Volume=caddy-data.volume:/data
-Volume=caddy-config.volume:/config
+Volume=caddy-data:/data
+Volume=caddy-config:/config
 
 [Service]
 Restart=on-failure

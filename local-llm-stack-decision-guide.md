@@ -272,7 +272,7 @@ Log out and back in for group changes to take effect.
 
 **Unified-memory systems (Strix Halo).** The amount of system memory the integrated GPU may use can be limited by firmware settings and kernel parameters. To run very large models, you may need to raise that limit. The companion tutorial will cover this in detail.
 
-> **Thank you, AMD.** Partners at AMD are generously supporting testing and development of ROCm and AI tools in Fedora, including donations of hardware to Fedora contributors.
+> **Thank you, AMD.** Partners at AMD are generously supporting testing and development of ROCm and AI tools in Fedora, including donations of hardware to the Fedora Project.
 
 ### Vulkan
 
