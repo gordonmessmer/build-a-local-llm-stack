@@ -146,18 +146,18 @@ If everything fits in VRAM, the model runs at full GPU speed. If it does not, th
 
 ### KV cache memory varies a lot between models
 
-Older models store keys and values for every token in every layer. Newer architectures save memory by using *sliding-window attention* (most layers only look at recent tokens), *linear attention* or *state-space* layers (which keep a fixed-size summary instead of a growing cache), or by sharing keys and values across attention heads (*grouped-query attention*, GQA). As a result, the memory needed for the same context length can differ by more than ten times:
+Traditional transformer models store keys and values for every token in every layer. Many newer architectures save memory by using *sliding-window attention* (most layers only look at recent tokens), *linear attention* or *state-space* layers (which keep a fixed-size summary instead of a growing cache), or by sharing keys and values across attention heads (*grouped-query attention*, GQA). As a result, the memory needed for the same context length can differ by more than ten times:
 
 | Model | Attention design | KV cache per token (f16) | 32K context | 128K context |
 |---|---|---|---|---|
-| Qwen3-32B (2025) | Full attention on all 64 layers | ~256 KiB | ~8 GiB | ~32 GiB |
+| Granite 4.2 30B | Full attention on all 64 layers (GQA) | ~256 KiB | ~8 GiB | ~32 GiB |
 | Qwen3.6-27B | Full attention on 16 of 64 layers; linear attention on the rest | ~64 KiB | ~2 GiB | ~8 GiB |
-| gpt-oss-120b | Half the layers use a 128-token sliding window | ~36 KiB | ~1.1 GiB | ~4.5 GiB |
+| Qwen3.6-35B-A3B | Full attention on 10 of 40 layers; linear attention on the rest | ~20 KiB | ~0.6 GiB | ~2.5 GiB |
 | Gemma 4 26B-A4B | Most layers use a 1,024-token sliding window | ~10 KiB + ~200 MiB fixed | ~0.5 GiB | ~1.5 GiB |
 
 These figures are calculated from each model's published configuration. Actual usage depends on how well the engine supports each architecture's memory-saving tricks. KV cache quantization at `q8_0` roughly halves all of them.
 
-**What this means for you:** "model size" alone does not tell you whether a model fits. A newer model that is slightly larger on disk may fit a far longer context than an older, smaller one.
+**What this means for you:** "model size" alone does not tell you whether a model fits. Granite 4.2 30B and Qwen3.6-27B are almost the same size on disk, but Granite needs four times as much memory for the same context. A model that is slightly larger on disk may fit a far longer context than a smaller one with a traditional design.
 
 ### Generation speed is mostly about memory bandwidth
 
@@ -448,34 +448,38 @@ Other common suffixes: *Instruct* or *it* (tuned to follow instructions; the ver
 
 The models below are well suited to a workstation with a 24–32 GB GPU, or a unified-memory system with 64–128 GB. They were chosen to illustrate different trade-offs, not as endorsements. Many other good models exist (see [Other models worth researching](#other-models-worth-researching)).
 
-| | **Qwen3.6-27B** | **Gemma 4 26B-A4B** | **gpt-oss-120b** |
+| | **Qwen3.6-27B** | **Gemma 4 26B-A4B** | **Granite 4.2 30B** |
 |---|---|---|---|
-| **Vendor** | Alibaba (Qwen team) | Google | OpenAI |
-| **Released** | April 2026 | April 2026 | August 2025 |
-| **Architecture** | Dense, hybrid linear and full attention | MoE: ~26B total, ~4B active | MoE: ~117B total, ~5B active |
-| **Size (4-bit)** | ~17 GB (Q4_K_M) | ~18 GB (Q4_K_M) | ~65 GB (native MXFP4) |
-| **Native context** | 262K tokens | 256K tokens | 131K tokens |
-| **KV cache per token (f16)** | ~64 KiB | ~10 KiB (plus fixed ~200 MiB) | ~36 KiB |
+| **Vendor** | Alibaba (Qwen team) | Google | IBM |
+| **Released** | April 2026 | April 2026 | August 2026 |
+| **Architecture** | Dense, hybrid linear and full attention | MoE: ~26B total, ~4B active | Dense, full attention on every layer |
+| **Size (4-bit)** | ~17 GB (Q4_K_M) | ~18 GB (Q4_K_M) | ~18 GB (Q4_K_M) |
+| **Native context** | 262K tokens | 256K tokens | 128K tokens (extendable to 512K) |
+| **KV cache per token (f16)** | ~64 KiB | ~10 KiB (plus fixed ~200 MiB) | ~256 KiB |
 | **Inputs** | Text, images | Text, images | Text only |
-| **Thinking** | Yes (on by default; can be disabled) | Yes | Yes (low, medium, high effort) |
+| **Thinking** | Yes (on by default; can be disabled) | Yes | Yes (full, low effort, or off) |
 | **Tool calling** | Yes | Yes | Yes |
-| **License** | Apache 2.0 | Apache 2.0 | Apache 2.0 (with usage policy) |
-| **Ollama tag** | `qwen3.6:27b` | `gemma4:26b` | `gpt-oss:120b` |
-| **Best fit** | 24–32 GB GPU | 24 GB GPU; or 16 GB GPU with MoE offload; or unified memory | 64–128 GB unified memory, or a GPU plus lots of system RAM |
-| **Strengths** | Strong coding and agentic results for its size (vendor-reported SWE-bench Verified: 77.2) | Fast: few active parameters and very small KV cache; long contexts are cheap | Large knowledge base at MoE speed; adjustable reasoning effort |
-| **Trade-offs** | Dense, so it needs a fast GPU for good speed; verbose thinking uses tokens | Less strong at multi-step coding agents than the best dense models of similar size | Needs lots of memory; text only; older than the others |
+| **License** | Apache 2.0 | Apache 2.0 | Apache 2.0 |
+| **Ollama tag** | `qwen3.6:27b` | `gemma4:26b` | `granite4.2:30b` |
+| **Best fit** | 24–32 GB GPU | 24 GB GPU; or 16 GB GPU with MoE offload; or unified memory | 32 GB GPU (about 64K tokens of context with a `q8_0` cache); a 24 GB GPU only with a short context |
+| **Strengths** | Strong coding and agentic results for its size (vendor-reported SWE-bench Verified: 77.2) | Fast: few active parameters and very small KV cache; long contexts are cheap | Transparency: IBM publishes a full list of its training datasets. Built for enterprise use; tested in 12 languages; trained specifically for multi-step tool use |
+| **Trade-offs** | Dense, so it needs a fast GPU for good speed; verbose thinking uses tokens | Less strong at multi-step coding agents than the best dense models of similar size | Lower coding-agent scores than Qwen3.6-27B (vendor-reported SWE-bench Verified: 57); traditional attention needs about four times as much memory per token of context; text only |
+
+**Why these three?** Qwen3.6-27B is a strong all-rounder for coding agents. Gemma 4 26B-A4B shows what a Mixture-of-Experts model with a memory-efficient design offers: speed and cheap long contexts. Granite 4.2 30B represents a different kind of priority: if your organization needs to know what a model was trained on, or prefers a vendor with an enterprise focus, that can outweigh benchmark scores.
+
+**For 64–128 GB of unified memory** (such as Ryzen AI Max systems), MoE models are the best fit, because these systems have lots of memory but less bandwidth than a discrete GPU. Qwen3.6-35B-A3B is a good example: about 20.5 GB at 4-bit, or about 37 GB at 8-bit, with very little memory needed per token of context. Larger MoE models, such as Qwen3.5-122B-A10B or gpt-oss-120b, also fit on 128 GB systems.
 
 **Smaller and larger siblings:**
 
-- **Qwen:** Qwen3.8-27B (August 2026, ~18 GB) is a newer model of the same size as Qwen3.6-27B. Qwen3.6-35B-A3B (~24 GB) is a faster MoE alternative. Qwen4-35B-A3B was released in early December 2026, with a 1M-token context. It is ~37 GB at Q4 because it includes large extra embedding layers, so it needs more memory than its name suggests. Qwen3.5-122B-A10B (~81 GB) suits 128 GB unified-memory systems.
+- **Qwen:** Qwen3.8-27B (August 2026, ~18 GB) is a newer model of the same size as Qwen3.6-27B. Qwen3.6-35B-A3B (~20.5 GB) is a faster MoE alternative. Qwen4-35B-A3B was released in early December 2026, with a 1M-token context. It is ~37 GB at Q4 because it includes large extra embedding layers, so it needs more memory than its name suggests. Qwen3.5-122B-A10B (~81 GB) suits 128 GB unified-memory systems.
 - **Gemma:** Gemma 4 31B (dense, ~20 GB) trades speed for quality; Gemma 4 12B (~8 GB) suits 12–16 GB GPUs.
-- **gpt-oss:** gpt-oss-20b (~14 GB, ~3.6B active) runs well on 16 GB GPUs and even on CPUs.
+- **Granite:** Granite 4.2 8B (~5.3 GB) suits small GPUs and CPUs. The older Granite 4.0 H Small (32B MoE, ~9B active, ~19 GB; October 2025) uses a hybrid Mamba design that needs very little memory per token of context.
 
 ### Other models worth researching
 
 | Model | Why you might look at it |
 |---|---|
-| **IBM Granite 4.2** (3B, 8B, 30B; Apache 2.0) | Enterprise focus, clear data provenance, tool calling and thinking modes. Granite 4.0 "-h" models use a hybrid Mamba architecture with very small KV caches |
+| **OpenAI gpt-oss** (20b and 120b, MoE; Apache 2.0 with usage policy) | Broad general knowledge at MoE speed, with adjustable reasoning effort; text only. gpt-oss-120b (~65 GB, ~5B active) suits 64–128 GB unified memory; gpt-oss-20b (~14 GB, ~3.6B active) runs well on 16 GB GPUs and even on CPUs. Released August 2025 |
 | **Devstral Small 2** (24B; Apache 2.0) | Mistral's model built specifically for coding agents; ~15 GB at Q4 |
 | **Mistral Small 4** (119B MoE, ~6.5B active; Apache 2.0) | Large MoE for unified-memory systems; vision; adjustable reasoning |
 | **GLM-4.7-Flash** (~31B MoE; MIT) | Strong agentic coding results for its size |
@@ -617,11 +621,11 @@ This is the stack the [companion tutorial](local-llm-stack-tutorial.md) follows,
 
 | Layer | Choice |
 |---|---|
-| Hardware | ROCm or Vulkan (try both; performance differs by model) |
-| Engine + manager | llama.cpp via RamaLama, or Lemonade |
-| Model | gpt-oss-120b (~65 GB), Qwen3.5-122B-A10B (~81 GB, 128 GB systems), or Mistral Small 4 |
-| Context | 64K–128K |
-| Client | Goose or OpenCode |
+| Hardware | Vulkan (currently the most stable option on these systems; ROCm also works and can process prompts faster) |
+| Engine + manager | llama.cpp in its official Vulkan container, run as a Podman Quadlet service (or via RamaLama or Lemonade) |
+| Model | Qwen3.6-35B-A3B (4-bit on 64 GB, 8-bit on 128 GB); on 128 GB, larger MoE models such as gpt-oss-120b (~65 GB) or Qwen3.5-122B-A10B (~81 GB) also fit |
+| Context | 128K–256K |
+| Client | Goose or Pi |
 
 Large MoE models are the sweet spot here: lots of memory, moderate bandwidth.
 
@@ -671,11 +675,13 @@ Test results from different hardware help everyone. When you share them, include
 
 - Qwen3.6-27B model card: https://huggingface.co/Qwen/Qwen3.6-27B
 - Qwen3.8-27B model card: https://huggingface.co/Qwen/Qwen3.8-27B
+- Qwen3.6-35B-A3B model card: https://huggingface.co/Qwen/Qwen3.6-35B-A3B
 - Qwen4-35B-A3B model card: https://huggingface.co/Qwen/Qwen4-35B-A3B
 - Gemma 4 announcement: https://blog.google/innovation-and-ai/technology/developers-tools/gemma-4/
 - Gemma 4 31B model card: https://huggingface.co/google/gemma-4-31B-it
 - gpt-oss-120b model card: https://huggingface.co/openai/gpt-oss-120b
 - Granite 4.2 30B model card: https://huggingface.co/ibm-granite/granite-4.2-30b
+- Granite 4.2 training datasets: https://github.com/ibm-granite/granite-4.2-language-models
 - Mistral Small 4 model card: https://huggingface.co/mistralai/Mistral-Small-4-119B-2603
 - Muse Glimmer 30B model card: https://huggingface.co/meta-models/Muse-Glimmer-30B
 - Ollama model library: https://ollama.com/library
