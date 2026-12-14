@@ -81,6 +81,17 @@ A shared server has to divide two things among its users: GPU memory for context
 
 llama-server handles concurrent requests with **slots**. Each slot processes one request at a time; requests beyond the number of slots wait in a queue. Each slot needs KV cache memory for its context.
 
+| GPU | Suggested starting point |
+|---|---|
+| 32 GB | `--parallel 4 --ctx-size 262144` (4 × 64K) |
+| 32 GB, after testing | `--parallel 6 --ctx-size 393216` (6 × 64K) |
+| 24 GB | `--parallel 2 --ctx-size 65536` (2 × 32K), or a 3-bit quantization of the model |
+
+llama-server divides the total `--ctx-size` evenly among the slots, so each user's maximum context is `ctx-size ÷ parallel`.
+
+<details>
+<summary>How the memory adds up</summary>
+
 Qwen3.6-35B-A3B needs only about **20 KiB of KV cache per token** (at f16), because only 10 of its 40 layers use full attention. On a 32 GB card:
 
 | | Size |
@@ -89,15 +100,9 @@ Qwen3.6-35B-A3B needs only about **20 KiB of KV cache per token** (at f16), beca
 | Compute buffers and overhead | ~1.5–2 GB |
 | **Left for KV cache** | **~9–10 GB**, room for ~450,000 tokens of context in total |
 
-This guide starts with **4 slots of 64K tokens each** (262,144 tokens in total, about 5 GiB of KV cache), which leaves a comfortable margin. After you [measure your capacity](#10-measure-your-capacity), you might move to 6 slots of 64K, or 4 slots of 96K.
+This guide starts with **4 slots of 64K tokens each** (262,144 tokens in total, about 5 GiB of KV cache), which leaves a comfortable margin. After you [measure your capacity](#10-measure-your-capacity), you might move to 6 slots of 64K, or 4 slots of 96K. [Section 5](#5-the-inference-service) also describes a shared context pool, which divides memory among slots as needed instead of evenly.
 
-| GPU | Suggested starting point |
-|---|---|
-| 32 GB | `--parallel 4 --ctx-size 262144` (4 × 64K) |
-| 32 GB, after testing | `--parallel 6 --ctx-size 393216` (6 × 64K) |
-| 24 GB | `--parallel 2 --ctx-size 65536` (2 × 32K), or a 3-bit quantization of the model |
-
-Without the extra options described in [section 5](#5-the-inference-service), llama-server divides the total `--ctx-size` evenly among the slots, so each user's maximum context is `ctx-size ÷ parallel`.
+</details>
 
 <!-- VERIFY: Actual VRAM use of Qwen3.6-35B-A3B Q4_K_M at each setting on an R9700. -->
 
@@ -151,7 +156,14 @@ sudo podman pull ghcr.io/open-webui/open-webui:v0.14.0
 sudo podman pull docker.io/library/caddy:2.11.9
 ```
 
-This guide uses **pinned version tags** (`v1.1.1`, `v0.14.0`, `2.11.9`) rather than `latest`. On a shared server, you want to choose when components change, test updates, and be able to roll back. See [Updating](#updating) for how to move to newer versions. Check each project for its current version before you start.
+This guide uses **pinned version tags** (`v1.1.1`, `v0.14.0`, `2.11.9`) rather than `latest`. Check each project for its current version before you start.
+
+<details>
+<summary>Why pinned version tags</summary>
+
+On a shared server, you want to choose when components change, test updates, and be able to roll back. See [Updating](#updating) for how to move to newer versions.
+
+</details>
 
 ### Check that ROCm sees the GPU
 
@@ -288,7 +300,8 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
-What the settings mean:
+<details>
+<summary>What each setting does</summary>
 
 | Setting | Meaning |
 |---|---|
@@ -303,7 +316,10 @@ What the settings mean:
 | `--no-slots` | Disables the `/slots` endpoint, which shows details about requests in progress. Other users shouldn't see them. |
 | `--no-webui` | Disables llama-server's built-in chat page; your team uses Open WebUI instead. |
 
-### Optional: a shared context pool
+</details>
+
+<details>
+<summary>Optional: a shared context pool</summary>
 
 With the settings above, each slot has a fixed 64K-token limit. llama-server can instead give all slots one *unified* pool of KV cache (`--kv-unified`), so one user can take a long context while others use short ones. You can cap any single request's share with `--kv-unified-per-slot`:
 
@@ -313,11 +329,16 @@ With the settings above, each slot has a fixed 64K-token limit. llama-server can
 
 This lets any single request use up to 128K tokens, as long as the 256K total isn't exhausted. It uses memory more efficiently, but makes performance less predictable when many people need long contexts at once. Start with fixed slots, and switch if your team regularly needs longer contexts.
 
+</details>
+
 <!-- VERIFY: Behavior when the unified pool is exhausted (requests deferred vs. evicted). -->
 
-### Thinking mode on a shared server
+<details>
+<summary>Thinking mode on a shared server</summary>
 
 Qwen3.6 thinks before answering by default. That improves accuracy, but every thinking token occupies GPU time other people are waiting for. Clients can turn thinking off for an individual request with `"chat_template_kwargs": {"enable_thinking": false}`. Some teams instead turn it off server-wide with `--reasoning off` and Qwen's non-thinking sampling settings (`--temp 0.7 --top-p 0.8 --top-k 20 --min-p 0.0 --presence-penalty 1.5`). The single-user tutorial describes both options.
+
+</details>
 
 ---
 
@@ -364,7 +385,8 @@ How accounts work:
 - **New sign-ups wait for approval** (`DEFAULT_USER_ROLE=pending`). The administrator approves them in the admin panel. To stop self-registration entirely, set `ENABLE_SIGNUP=false` and create accounts yourself.
 - **Settings in environment variables only apply the first time Open WebUI starts.** After that, Open WebUI stores its configuration in its database, and you change it in the admin panel. This catches many people out.
 
-### Single sign-on
+<details>
+<summary>Optional: single sign-on</summary>
 
 If your organization has an OpenID Connect identity provider (such as Keycloak, Authentik, or a cloud identity service), Open WebUI can use it for logins. Add these settings, using values from your identity provider:
 
@@ -375,6 +397,8 @@ Environment=OPENID_PROVIDER_URL=https://sso.example.lan/.well-known/openid-confi
 Environment=OAUTH_CLIENT_ID=open-webui
 Secret=open-webui-oauth-secret,type=env,target=OAUTH_CLIENT_SECRET
 ```
+
+</details>
 
 ### License note
 
@@ -419,7 +443,12 @@ llm.example.lan {
 
 Caddy streams responses (the token-by-token output clients show as text appears) without any extra configuration.
 
-> **Using publicly trusted certificates instead.** If your DNS names are under a public domain you control, Caddy can get certificates from Let's Encrypt. For a server that isn't reachable from the internet, this requires the *DNS challenge*, which needs a Caddy build with a plugin for your DNS provider. Replace `tls internal` with the appropriate configuration. Clients then need no extra setup.
+<details>
+<summary>Using publicly trusted certificates instead</summary>
+
+If your DNS names are under a public domain you control, Caddy can get certificates from Let's Encrypt. For a server that isn't reachable from the internet, this requires the *DNS challenge*, which needs a Caddy build with a plugin for your DNS provider. Replace `tls internal` with the appropriate configuration. Clients then need no extra setup.
+
+</details>
 
 ### The service
 

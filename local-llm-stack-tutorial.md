@@ -81,7 +81,10 @@ The `crw-rw-rw-` permissions mean any local user can open the devices, which is 
 
 If you have more than one `renderD` device, you probably have both an integrated GPU (in your CPU) and a discrete GPU. That's fine; see [Troubleshooting](#troubleshooting) if the wrong one gets used.
 
-### A note on SELinux
+The service you'll create in Step 3 turns off SELinux labeling for its one container, because ROCm needs access that Fedora's default policy doesn't give containers.
+
+<details>
+<summary>Why ROCm needs an SELinux change, and the alternative</summary>
 
 Fedora's SELinux policy lets containers *open* `/dev/kfd`, but not memory-map it, which ROCm requires. If ROCm can't map the device, llama.cpp fails with a confusing out-of-memory message. There are two ways to allow it:
 
@@ -95,6 +98,8 @@ Fedora's SELinux policy lets containers *open* `/dev/kfd`, but not memory-map it
    This avoids disabling labeling, but applies to every container on the system.
 
 Option 1 limits the change to the one container that needs it.
+
+</details>
 
 ---
 
@@ -126,7 +131,12 @@ Available devices:
 
 If no ROCm device appears, see [Troubleshooting](#troubleshooting) before continuing.
 
-> **Image tags.** `server-rocm` always points to the newest build. llama.cpp also publishes pinned tags: stable releases such as `server-rocm-v1.1.1`, and numbered prerelease builds such as `server-rocm-b13209`. If you want to control exactly when the engine changes, use a stable release tag. Note that the upstream project builds its GPU images automatically but does not test them on GPUs, so a pinned tag that works for you is valuable.
+<details>
+<summary>About image tags</summary>
+
+`server-rocm` always points to the newest build. llama.cpp also publishes pinned tags: stable releases such as `server-rocm-v1.1.1`, and numbered prerelease builds such as `server-rocm-b13209`. If you want to control exactly when the engine changes, use a stable release tag. Note that the upstream project builds its GPU images automatically but does not test them on GPUs, so a pinned tag that works for you is valuable.
+
+</details>
 
 ---
 
@@ -150,7 +160,7 @@ Description=llama.cpp server (ROCm) with Qwen3.8-27B
 Image=ghcr.io/ggml-org/llama.cpp:server-rocm
 ContainerName=llama-server
 
-# GPU access (see "A note on SELinux" in Step 1)
+# GPU access (see Step 1 for why SELinux labeling is disabled)
 AddDevice=/dev/kfd
 AddDevice=/dev/dri
 SecurityLabelDisable=true
@@ -186,7 +196,8 @@ Restart=on-failure
 WantedBy=default.target
 ```
 
-What the settings mean:
+<details>
+<summary>What each setting does</summary>
 
 | Setting | Meaning |
 |---|---|
@@ -200,7 +211,14 @@ What the settings mean:
 | `PublishPort=127.0.0.1:8080:8080` | Only programs on this computer can reach the server. |
 | `Volume=llm-models:/models` | Store downloaded models in a Podman volume named `llm-models`, which Podman creates the first time the service starts. Models in the volume survive container updates, so they're only downloaded once. |
 
+</details>
+
 ### Choosing the context size
+
+The settings above suit a 24 GB GPU. With a 32 GB GPU, use `--ctx-size 131072` for a longer context, and use the same number for `GOOSE_CONTEXT_LIMIT` in Step 5.
+
+<details>
+<summary>How to fit the context to your GPU</summary>
 
 The context window is the most important setting to fit to your GPU. Qwen3.8-27B needs about 64 KiB of KV cache per token at f16, half that at `q8_0`. The model itself takes about 17 GB, and llama.cpp needs another 1–2 GB of working memory. If your desktop also runs on this GPU, leave about 1 GB for it.
 
@@ -212,6 +230,8 @@ The context window is the most important setting to fit to your GPU. Qwen3.8-27B
 | 32 GB, maximum | `--ctx-size 262144 --cache-type-k q8_0 --cache-type-v q8_0` | ~8 GiB | ~26 GB |
 
 Qwen recommends a context of at least 128K tokens to get the most out of the model's thinking mode, but 64K is plenty for most agent tasks. If you have a 16 GB GPU, replace the model with `unsloth/Qwen3.6-35B-A3B-GGUF` and offload some experts to the CPU (`--n-cpu-moe 10`, adjusting the number until it fits), or use a smaller model such as Gemma 4 12B.
+
+</details>
 
 <!-- VERIFY: Actual VRAM use at each setting with `--no-mmproj`; whether q8_0 KV is slower than f16 on RDNA4 in current builds (an issue about this was fixed in September 2026). -->
 
@@ -244,11 +264,18 @@ The address `0.0.0.0` is inside the container; the `PublishPort` setting limits 
 
 <!-- VERIFY: Exact log lines for a ROCm load of Qwen3.8-27B. -->
 
-The `[Install]` section in the service file makes the service start automatically when you log in. Quadlet services are enabled by their `[Install]` section, so you don't need `systemctl enable`. If you want the server running even when you aren't logged in (for example, on a headless machine), enable *lingering* for your user:
+The service starts automatically when you log in, because of the `[Install]` section in its file.
+
+<details>
+<summary>Running the server when you aren't logged in</summary>
+
+Quadlet services are enabled by their `[Install]` section, so you don't need `systemctl enable`. If you want the server running even when you aren't logged in (for example, on a headless machine), enable *lingering* for your user:
 
 ```
 sudo loginctl enable-linger $USER
 ```
+
+</details>
 
 ### Check that it works
 
@@ -344,7 +371,8 @@ Save the file (in nano, press Ctrl+O, Enter, then Ctrl+X), then load it into you
 source ~/.bashrc.d/goose-local.sh
 ```
 
-What the settings mean:
+<details>
+<summary>What each setting does</summary>
 
 - **`GOOSE_PROVIDER=openai`** with **`OPENAI_HOST`**: use Goose's OpenAI provider, but send requests to your local server instead of OpenAI.
 - **`OPENAI_API_KEY`**: Goose requires a value, but llama-server doesn't check it unless you start it with `--api-key`.
@@ -352,6 +380,8 @@ What the settings mean:
 - **`GOOSE_MODE`**: how much Goose does without asking. `approve` asks before every tool call; `smart_approve` asks only before actions that change things; `auto` never asks. Start with `approve` until you trust the setup.
 
 Setting the API key in an environment variable also keeps Goose from needing the system keyring, which isn't always reachable from inside a container.
+
+</details>
 
 <!-- VERIFY: Goose 1.45 starts with only these environment variables, without prompting to run `goose configure`. -->
 
@@ -385,11 +415,14 @@ python3 -m unittest -v
 
 <!-- VERIFY: Goose 1.45 enables the developer extension by default; otherwise use `goose session --with-builtin developer`. -->
 
-### What to expect
+<details>
+<summary>What to expect</summary>
 
 - **Thinking takes time.** Qwen3.8 reasons before every answer and every tool call. On an RX 7900 XTX, expect generation speeds of roughly 30–40 tokens per second, plus a few seconds of prompt processing at the start of each turn.
 - **Long sessions slow down.** Each turn sends the whole conversation back to the model. llama-server reuses work from earlier turns where it can, but with hybrid models such as Qwen3.8 it sometimes has to reprocess the full prompt.
 - **Small steps work best.** Local models are capable but less reliable than the largest cloud models. Break big tasks into smaller ones and check the results.
+
+</details>
 
 <!-- VERIFY: Measured tokens/s on RX 7900 XTX and R9700. -->
 
