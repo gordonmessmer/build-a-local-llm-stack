@@ -437,7 +437,8 @@ systemctl --user daemon-reload
 systemctl --user restart llama-server
 ```
 
-### Turn thinking off for faster replies
+<details>
+<summary>Turn thinking off for faster replies</summary>
 
 Thinking improves accuracy on hard problems but makes every response slower. To turn it off for all requests, add `--reasoning off` to `Exec=` and switch to Qwen's recommended settings for non-thinking mode:
 
@@ -454,7 +455,10 @@ Exec=-hf unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M \
 
 As a middle ground, `--reasoning-budget 2048` limits how many tokens the model may spend thinking. Qwen3.8 doesn't support the `/think` and `/no_think` prompt commands used by earlier Qwen models.
 
-### Try a different model
+</details>
+
+<details>
+<summary>Try a different model</summary>
 
 Replace the `-hf` line (and the `--alias`, and `GOOSE_MODEL` to match). For example:
 
@@ -472,7 +476,10 @@ Downloaded models stay in the `llm-models` volume. To see how much space they us
 podman system df -v | grep llm-models
 ```
 
-### Use the Vulkan backend instead of ROCm
+</details>
+
+<details>
+<summary>Use the Vulkan backend instead of ROCm</summary>
 
 llama.cpp also publishes a much smaller Vulkan image (about 0.3 GB). On some GPUs, Vulkan is as fast as ROCm or more stable. To try it, change the image and remove the ROCm device:
 
@@ -485,7 +492,10 @@ Remove the `AddDevice=/dev/kfd` line. Vulkan only needs `/dev/dri`, which Fedora
 
 <!-- VERIFY: Vulkan image works without SecurityLabelDisable on Fedora. -->
 
-### Keep the engine up to date
+</details>
+
+<details>
+<summary>Keep the engine up to date</summary>
 
 Podman can update the container automatically when a new image is published. Add this line to the `[Container]` section:
 
@@ -501,13 +511,21 @@ systemctl --user enable --now podman-auto-update.timer
 
 If an update causes problems, switch `Image=` to a pinned tag that worked.
 
-### Require an API key
+</details>
+
+<details>
+<summary>Require an API key</summary>
 
 The server only listens on `127.0.0.1`, so other computers can't reach it. Other users and programs on the same computer can. To require a key, add `--api-key` followed by a secret of your choice to `Exec=`, and set the same value in `OPENAI_API_KEY` for Goose.
+
+</details>
 
 ---
 
 ## Troubleshooting
+
+<details>
+<summary>Show troubleshooting tips</summary>
 
 **The service fails to start, or times out.**
 Check the log with `journalctl --user -u llama-server -e`. If the image wasn't downloaded beforehand, run `podman pull ghcr.io/ggml-org/llama.cpp:server-rocm` and start the service again. If systemd reports that the unit doesn't exist, check the file name and location, then run `systemctl --user daemon-reload`. You can see what Quadlet generated with `/usr/libexec/podman/quadlet -dryrun -user`.
@@ -539,6 +557,8 @@ Occasionally, a Qwen model writes a tool call without the markers llama-server n
 **Responses are very slow.**
 Check that the whole model is on the GPU (the `offloaded ... layers to GPU` line in the log). If only some layers are offloaded, the model plus context doesn't fit; reduce the context size. Also consider turning thinking off for routine tasks.
 
+</details>
+
 ---
 
 ## A word on safety
@@ -550,6 +570,9 @@ Check that the whole model is on the GPU (the `offloaded ... layers to GPU` line
 ---
 
 ## Removing everything
+
+<details>
+<summary>Show how to remove the stack</summary>
 
 To remove the whole stack:
 
@@ -567,6 +590,8 @@ podman rmi ghcr.io/ggml-org/llama.cpp:server-rocm
 toolbox rm --force ai
 rm -r ~/.bashrc.d/goose-local.sh ~/.config/goose ~/.local/share/goose
 ```
+
+</details>
 
 ---
 
