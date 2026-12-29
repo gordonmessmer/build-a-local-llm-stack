@@ -151,12 +151,12 @@ Both should exist with `crw-rw-rw-` permissions (Fedora's default). The containe
 The ROCm image is large (about 8 GB), so download all images before creating the services. That way the first start doesn't time out:
 
 ```
-sudo podman pull ghcr.io/ggml-org/llama.cpp:server-rocm-v1.1.1
-sudo podman pull ghcr.io/open-webui/open-webui:v0.14.0
+sudo podman pull ghcr.io/ggml-org/llama.cpp:server-rocm-v1.2.0
+sudo podman pull ghcr.io/open-webui/open-webui:v0.14.3
 sudo podman pull docker.io/library/caddy:2.11.9
 ```
 
-This guide uses **pinned version tags** (`v1.1.1`, `v0.14.0`, `2.11.9`) rather than `latest`. Check each project for its current version before you start.
+This guide uses **pinned version tags** (`v1.2.0`, `v0.14.3`, `2.11.9`) rather than `latest`. Check each project for its current version before you start.
 
 <details>
 <summary>Why pinned version tags</summary>
@@ -171,7 +171,7 @@ On a shared server, you want to choose when components change, test updates, and
 sudo podman run --rm \
   --device /dev/kfd --device /dev/dri \
   --security-opt label=disable --userns=auto \
-  ghcr.io/ggml-org/llama.cpp:server-rocm-v1.1.1 --list-devices
+  ghcr.io/ggml-org/llama.cpp:server-rocm-v1.2.0 --list-devices
 ```
 
 You should see your GPU listed. If not, see the troubleshooting section of the [single-user tutorial](local-llm-stack-tutorial.md#troubleshooting).
@@ -258,7 +258,7 @@ Create `/etc/containers/systemd/llama.container`:
 Description=llama.cpp inference server (ROCm)
 
 [Container]
-Image=ghcr.io/ggml-org/llama.cpp:server-rocm-v1.1.1
+Image=ghcr.io/ggml-org/llama.cpp:server-rocm-v1.2.0
 ContainerName=llama
 Network=llm.network
 UserNS=auto
@@ -353,7 +353,7 @@ Wants=llama.service
 After=llama.service
 
 [Container]
-Image=ghcr.io/open-webui/open-webui:v0.14.0
+Image=ghcr.io/open-webui/open-webui:v0.14.3
 ContainerName=open-webui
 Network=llm.network
 UserNS=auto
@@ -592,7 +592,7 @@ sudo podman run --rm \
   --security-opt label=disable --userns=auto \
   -v llm-models:/models -e LLAMA_CACHE=/models \
   --entrypoint /app/llama-batched-bench \
-  ghcr.io/ggml-org/llama.cpp:full-rocm-v1.1.1 \
+  ghcr.io/ggml-org/llama.cpp:full-rocm-v1.2.0 \
   -hf ggml-org/Qwen3.6-35B-A3B-GGUF:Q4_K_M --no-mmproj \
   -c 262144 -fa on \
   -npp 4096,16384,32768 -ntg 256 -npl 1,2,4,6
@@ -649,7 +649,7 @@ Restarting interrupts requests in progress and briefly unloads the model, so do 
 Because the images use pinned tags, nothing changes until you decide. To update a component:
 
 1. Check the project's release notes.
-2. Pull the new image, for example `sudo podman pull ghcr.io/ggml-org/llama.cpp:server-rocm-v1.2.0`. For llama.cpp, prefer stable releases (numbered like `v1.2.0`) over the `b`-numbered prerelease builds between them.
+2. Pull the new image, for example `sudo podman pull ghcr.io/ggml-org/llama.cpp:server-rocm-v1.3.0`. For llama.cpp, prefer stable releases (numbered like `v1.3.0`) over the `b`-numbered prerelease builds between them.
 3. Edit the `Image=` line in the `.container` file.
 4. Run `sudo systemctl daemon-reload` and `sudo systemctl restart llama`.
 5. Test. To roll back, restore the old tag and restart.

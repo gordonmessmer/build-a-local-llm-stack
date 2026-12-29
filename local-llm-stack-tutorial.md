@@ -134,7 +134,7 @@ If no ROCm device appears, see [Troubleshooting](#troubleshooting) before contin
 <details>
 <summary>About image tags</summary>
 
-`server-rocm` always points to the newest build. llama.cpp also publishes pinned tags: stable releases such as `server-rocm-v1.1.1`, and numbered prerelease builds such as `server-rocm-b13209`. If you want to control exactly when the engine changes, use a stable release tag. Note that the upstream project builds its GPU images automatically but does not test them on GPUs, so a pinned tag that works for you is valuable.
+`server-rocm` always points to the newest build. llama.cpp also publishes pinned tags: stable releases such as `server-rocm-v1.2.0`, and numbered prerelease builds such as `server-rocm-b13209`. If you want to control exactly when the engine changes, use a stable release tag. Note that the upstream project builds its GPU images automatically but does not test them on GPUs, so a pinned tag that works for you is valuable.
 
 </details>
 
@@ -460,15 +460,17 @@ As a middle ground, `--reasoning-budget 2048` limits how many tokens the model m
 <details>
 <summary>Try a different model</summary>
 
-Replace the `-hf` line (and the `--alias`, and `GOOSE_MODEL` to match). For example:
+Replace the `-hf` line (and the `--alias`, and `GOOSE_MODEL` to match), and use the sampling settings each model's card recommends. For example:
 
 | Model | `-hf` value | Notes |
 |---|---|---|
+| Muse Glimmer 1.5 30B | `meta-models/Muse-Glimmer-1.5-30B-GGUF:Q4_K` | Dense; stronger coding results; ~16 GB. Its very small KV cache fits a 128K context on a 24 GB GPU without `q8_0`. Very new (December 2026). Sampling: `--temp 1.0 --top-p 0.95 --top-k 64` |
+| Inkling 2 Mini | `unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL` | MoE; fast; ~18 GB. Its model card warns that it may delete or overwrite files without asking, so keep `GOOSE_MODE=approve`. Sampling: `--temp 1.0 --top-p 1.0 --top-k 0` |
 | Qwen3.6-35B-A3B | `unsloth/Qwen3.6-35B-A3B-GGUF:Q4_K_M` | MoE; much faster, somewhat less capable; ~24 GB, so best on 32 GB GPUs |
 | Gemma 4 26B-A4B | `unsloth/gemma-4-26B-A4B-it-GGUF:Q4_K_M` | MoE; fast; very small KV cache allows long contexts |
 | gpt-oss-20b | `ggml-org/gpt-oss-20b-GGUF` | MoE; ~14 GB; fits 16 GB GPUs |
 
-<!-- VERIFY: Repository names for the alternative models. Use each model card's recommended sampling settings. -->
+<!-- VERIFY: Repository names and quantization tags for the alternative models (Meta's Glimmer file is named `...-INT4-Q4_K.gguf`); Muse Glimmer 1.5 text generation works in llama.cpp v1.2.0. -->
 
 Downloaded models stay in the `llm-models` volume. To see how much space they use:
 
