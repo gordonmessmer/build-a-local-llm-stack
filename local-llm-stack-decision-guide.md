@@ -468,11 +468,11 @@ The models below are well suited to a workstation with a 24–32 GB GPU, or a un
 
 **Why these three?** Muse Glimmer 1.5 has the strongest coding-agent results in this group, and a memory-efficient design that makes long contexts cheap. Gemma 4 26B-A4B shows what a Mixture-of-Experts model with a memory-efficient design offers: speed and cheap long contexts. Granite 4.2 30B represents a different kind of priority: if your organization needs to know what a model was trained on, or prefers a vendor with an enterprise focus, that can outweigh benchmark scores.
 
-**For 64–128 GB of unified memory** (such as Ryzen AI Max systems), MoE models are the best fit, because these systems have lots of memory but less bandwidth than a discrete GPU. Qwen3.6-35B-A3B is a good example: about 20.5 GB at 4-bit, or about 37 GB at 8-bit, with very little memory needed per token of context. Inkling 2 Mini, from Thinking Machines Lab (November 2026; Apache 2.0, with a usage policy), is a newer option with stronger vendor-reported coding results: 26.4B parameters, 3.4B active, and ~18 GB at 4-bit. Its middle layers run three times for each token, so it does about as much work per token as a model with 5.4B active parameters. Its model card notes that it can get stuck in long reasoning loops, and may delete or overwrite files without asking, so use it with an agent that asks before acting. Larger MoE models, such as Qwen3.5-122B-A10B or gpt-oss-120b, also fit on 128 GB systems. Dense models such as Muse Glimmer 1.5 run slowly on these systems.
+**For 64–128 GB of unified memory** (such as Ryzen AI Max systems), MoE models are the best fit, because these systems have lots of memory but less bandwidth than a discrete GPU. Qwen3.6-35B-A3B is a good example: about 20.5 GB at 4-bit, or about 37 GB at 8-bit, with very little memory needed per token of context. Qwen4-35B-A3B (December 2026; Apache 2.0) is a newer and much stronger model of the same size and speed (vendor-reported DeepSWE v1.1: 61.8, against 42.2 for Qwen3.8-27B). About 25 GB of its weights are loaded into memory at 4-bit. It also has an 11.5 GB *n-gram embedding* table, which llama.cpp can leave on disk and read as needed (`--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU`), so it fits a 64 GB system. Larger MoE models, such as Qwen3.5-122B-A10B or gpt-oss-120b, also fit on 128 GB systems. Dense models such as Muse Glimmer 1.5 run slowly on these systems.
 
 **Smaller and larger siblings:**
 
-- **Qwen:** Qwen3.8-27B (August 2026, ~17 GB) is a dense model with a memory-efficient hybrid design and mature engine support; the companion tutorials use it. Qwen3.6-27B (April 2026, ~17 GB) is its predecessor, and is still widely used. Qwen3.6-35B-A3B (~20.5 GB) is a faster MoE alternative. Qwen4-35B-A3B was released in early December 2026, with a 1M-token context. It is ~33 GB at Q4_K_M because it includes large extra embedding layers, so it needs more memory than its name suggests. Qwen3.5-122B-A10B (~81 GB) suits 128 GB unified-memory systems.
+- **Qwen:** Qwen3.8-27B (August 2026, ~17 GB) is a dense model with a memory-efficient hybrid design and mature engine support; the companion tutorials use it. Qwen3.6-27B (April 2026, ~17 GB) is its predecessor, and is still widely used. Qwen3.6-35B-A3B (~20.5 GB) is a faster MoE alternative. Qwen4-35B-A3B (early December 2026) is the much stronger successor to Qwen3.6-35B-A3B, with a 1M-token context; its download is ~35 GB at 4-bit, but its 11.5 GB n-gram embedding table can stay on disk (see the unified-memory note above). Qwen3.5-122B-A10B (~81 GB) suits 128 GB unified-memory systems.
 - **Muse Glimmer:** Muse Glimmer 1.0 30B is the previous version, with the same design; 1.5 is much stronger at the same size.
 - **Gemma:** Gemma 4 31B (dense, ~20 GB) trades speed for quality; Gemma 4 12B (~8 GB) suits 12–16 GB GPUs.
 - **Granite:** Granite 4.2 8B (~5.3 GB) suits small GPUs and CPUs. The older Granite 4.0 H Small (32B MoE, ~9B active, ~19 GB; October 2025) uses a hybrid Mamba design that needs very little memory per token of context.
@@ -486,7 +486,7 @@ The models below are well suited to a workstation with a 24–32 GB GPU, or a un
 | **Mistral Small 4** (119B MoE, ~6.5B active; Apache 2.0) | Large MoE for unified-memory systems; vision; adjustable reasoning |
 | **GLM-4.7-Flash** (~31B MoE; MIT) | Strong agentic coding results for its size |
 | **NVIDIA Nemotron 3.5 Lightning** (30B-A3B) | Hybrid Mamba MoE with up to 1M context; check its license terms |
-| **Inkling 2 Mini** (Thinking Machines Lab; 26.4B MoE, 3.4B active; Apache 2.0 with usage policy) | Fast MoE with strong vendor-reported coding results and a 1M-token context; a new "looped" design. See the cautions in the unified-memory note above |
+| **Inkling 2 Mini** (Thinking Machines Lab; 26.4B MoE, 3.4B active; Apache 2.0 with usage policy) | Fast MoE with a new "looped" design and a 1M-token context; vendor-reported coding results similar to Qwen3.8-27B. Its model card warns that it can get stuck in long reasoning loops, and may delete or overwrite files without asking |
 | **Olmo 3.1** (AI2; Apache 2.0) | Fully open: training data and code are published, not just weights |
 | **Phi-4** family (Microsoft; MIT) | Small models that do well on reasoning for their size |
 
@@ -625,7 +625,7 @@ This is the stack the [companion tutorial](local-llm-stack-tutorial.md) follows,
 |---|---|
 | Hardware | Vulkan (currently the most stable option on these systems; ROCm also works and can process prompts faster) |
 | Engine + manager | llama.cpp in its official Vulkan container, run as a Podman Quadlet service (or via RamaLama or Lemonade) |
-| Model | Qwen3.6-35B-A3B (4-bit on 64 GB, 8-bit on 128 GB), or Inkling 2 Mini (~18 GB at 4-bit) with an agent that asks before acting; on 128 GB, larger MoE models such as gpt-oss-120b (~65 GB) or Qwen3.5-122B-A10B (~81 GB) also fit |
+| Model | Qwen3.6-35B-A3B (4-bit on 64 GB, 8-bit on 128 GB), or the newer and stronger Qwen4-35B-A3B; on 128 GB, larger MoE models such as gpt-oss-120b (~65 GB) or Qwen3.5-122B-A10B (~81 GB) also fit |
 | Context | 128K–256K |
 | Client | Goose or Pi |
 

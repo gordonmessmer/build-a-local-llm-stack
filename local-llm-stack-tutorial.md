@@ -464,13 +464,13 @@ Replace the `-hf` line (and the `--alias`, and `GOOSE_MODEL` to match), and use 
 
 | Model | `-hf` value | Notes |
 |---|---|---|
-| Muse Glimmer 1.5 30B | `meta-models/Muse-Glimmer-1.5-30B-GGUF:Q4_K` | Dense; stronger coding results; ~16 GB. Its very small KV cache fits a 128K context on a 24 GB GPU without `q8_0`. Very new (December 2026). Sampling: `--temp 1.0 --top-p 0.95 --top-k 64` |
-| Inkling 2 Mini | `unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL` | MoE; fast; ~18 GB. Its model card warns that it may delete or overwrite files without asking, so keep `GOOSE_MODE=approve`. Sampling: `--temp 1.0 --top-p 1.0 --top-k 0` |
+| Muse Glimmer 1.5 30B | `unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-Q4_K_XL` | Dense; stronger coding results; ~16 GB. Its very small KV cache fits a 128K context on a 24 GB GPU without `q8_0`. Very new (December 2026). Sampling: `--temp 1.0 --top-p 0.95 --top-k 64` |
+| Qwen4-35B-A3B | `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M` | MoE; fast, newer, with much stronger coding results. About 24 GB in GPU memory, so 32 GB GPUs only. Also add `--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU`, which leaves its 11.5 GB n-gram embedding table on disk. Same sampling settings as Qwen3.8-27B |
 | Qwen3.6-35B-A3B | `unsloth/Qwen3.6-35B-A3B-GGUF:Q4_K_M` | MoE; much faster, somewhat less capable; ~24 GB, so best on 32 GB GPUs |
 | Gemma 4 26B-A4B | `unsloth/gemma-4-26B-A4B-it-GGUF:Q4_K_M` | MoE; fast; very small KV cache allows long contexts |
 | gpt-oss-20b | `ggml-org/gpt-oss-20b-GGUF` | MoE; ~14 GB; fits 16 GB GPUs |
 
-<!-- VERIFY: Repository names and quantization tags for the alternative models (Meta's Glimmer file is named `...-INT4-Q4_K.gguf`); Muse Glimmer 1.5 text generation works in llama.cpp v1.2.0. -->
+<!-- VERIFY: Repository names and quantization tags for the alternative models; Muse Glimmer 1.5 and Qwen4-35B-A3B work in llama.cpp v1.2.0 with ROCm; Qwen4's n-gram table stays out of GPU memory with these flags. -->
 
 Downloaded models stay in the `llm-models` volume. To see how much space they use:
 
